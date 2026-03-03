@@ -1,0 +1,18 @@
+{
+  "name": "experiment-vr",
+  "version": "1.0.0",
+  "description": "VR 360° Panorama Virtual Tour",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4",
+    "three": "^0.172.0"
+  },
+  "devDependencies": {
+    "vite": "^6.2.1"
+  }
+}
