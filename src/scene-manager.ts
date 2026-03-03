@@ -2,7 +2,14 @@
  * Scene Manager — manages scene data, preloading, and transitions
  */
 
-export const SCENES = [
+export interface Scene {
+    id: string;
+    name: string;
+    panorama: string;
+    thumbnail: string;
+}
+
+export const SCENES: Scene[] = [
     {
         id: 'living-room',
         name: '1F Living Room',
@@ -53,27 +60,32 @@ export const SCENES = [
     },
 ];
 
+type ChangeListener = (scene: Scene) => void;
+
 export class SceneManager {
+    public scenes: Scene[];
+    public currentIndex: number;
+    private listeners: ChangeListener[];
+
     constructor() {
         this.scenes = SCENES;
         this.currentIndex = 0;
-        this.textureCache = new Map();
         this.listeners = [];
     }
 
-    get current() {
+    get current(): Scene {
         return this.scenes[this.currentIndex];
     }
 
-    getById(id) {
+    getById(id: string): Scene | undefined {
         return this.scenes.find((s) => s.id === id);
     }
 
-    getIndexById(id) {
+    getIndexById(id: string): number {
         return this.scenes.findIndex((s) => s.id === id);
     }
 
-    switchTo(id) {
+    switchTo(id: string): boolean {
         const index = this.getIndexById(id);
         if (index === -1 || index === this.currentIndex) return false;
         this.currentIndex = index;
@@ -81,7 +93,7 @@ export class SceneManager {
         return true;
     }
 
-    onChange(fn) {
+    onChange(fn: ChangeListener): void {
         this.listeners.push(fn);
     }
 }

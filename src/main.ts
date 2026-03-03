@@ -1,17 +1,22 @@
 /**
  * Main Entry Point — VR 360° Panorama Virtual Tour
  */
-import { PanoramaViewer } from './panorama-viewer.js';
-import { SceneManager } from './scene-manager.js';
-import { UIControls } from './ui-controls.js';
+import { PanoramaViewer } from './panorama-viewer';
+import { SceneManager } from './scene-manager';
+import { UIControls } from './ui-controls';
 
-async function init() {
+async function init(): Promise<void> {
     const loadingScreen = document.getElementById('loading-screen');
     const progressBar = document.getElementById('progress-bar');
+    const container = document.getElementById('panorama-container');
+
+    if (!container || !progressBar || !loadingScreen) {
+        console.error("Required DOM elements not found!");
+        return;
+    }
 
     // Initialize
     const sceneManager = new SceneManager();
-    const container = document.getElementById('panorama-container');
     const viewer = new PanoramaViewer(container);
 
     // Show progress
@@ -23,7 +28,7 @@ async function init() {
     progressBar.style.width = '70%';
 
     // Initialize UI
-    const ui = new UIControls(sceneManager, viewer);
+    new UIControls(sceneManager, viewer);
     progressBar.style.width = '90%';
 
     // Preload adjacent scenes (lazy)

@@ -2,9 +2,18 @@
  * UI Controls — handles all UI interactions
  */
 import QRCode from 'qrcode';
+import { SceneManager, Scene } from './scene-manager';
+import { PanoramaViewer } from './panorama-viewer';
 
 export class UIControls {
-    constructor(sceneManager, viewer) {
+    private sceneManager: SceneManager;
+    private viewer: PanoramaViewer;
+    private isMusicPlaying: boolean;
+    private audio: HTMLAudioElement | null;
+    private isLiked: boolean;
+    private likeCount: number;
+
+    constructor(sceneManager: SceneManager, viewer: PanoramaViewer) {
         this.sceneManager = sceneManager;
         this.viewer = viewer;
         this.isMusicPlaying = false;
@@ -20,11 +29,12 @@ export class UIControls {
     }
 
     /* ── Scene Thumbnail Bar ── */
-    _buildSceneBar() {
+    private _buildSceneBar(): void {
         const container = document.getElementById('scene-thumbnails');
+        if (!container) return;
         container.innerHTML = '';
 
-        this.sceneManager.scenes.forEach((scene, index) => {
+        this.sceneManager.scenes.forEach((scene: Scene, index: number) => {
             const thumb = document.createElement('div');
             thumb.className = `scene-thumb${index === this.sceneManager.currentIndex ? ' active' : ''}`;
             thumb.dataset.id = scene.id;
@@ -59,11 +69,12 @@ export class UIControls {
     }
 
     /* ── Scene List Modal ── */
-    _buildSceneListModal() {
+    private _buildSceneListModal(): void {
         const grid = document.getElementById('scene-list-grid');
+        if (!grid) return;
         grid.innerHTML = '';
 
-        this.sceneManager.scenes.forEach((scene, index) => {
+        this.sceneManager.scenes.forEach((scene: Scene, index: number) => {
             const item = document.createElement('div');
             item.className = `scene-list-item${index === this.sceneManager.currentIndex ? ' active' : ''}`;
             item.dataset.id = scene.id;
@@ -96,13 +107,13 @@ export class UIControls {
     }
 
     /* ── Switch Scene ── */
-    async _switchScene(id) {
+    private async _switchScene(id: string): Promise<void> {
         if (!this.sceneManager.switchTo(id)) return;
         const scene = this.sceneManager.current;
 
         // Transition overlay
         const overlay = document.getElementById('transition-overlay');
-        overlay.classList.add('active');
+        if (overlay) overlay.classList.add('active');
 
         await new Promise((r) => setTimeout(r, 400));
 
@@ -110,23 +121,25 @@ export class UIControls {
         await this.viewer.loadPanorama(scene.panorama);
 
         await new Promise((r) => setTimeout(r, 200));
-        overlay.classList.remove('active');
+        if (overlay) overlay.classList.remove('active');
 
         // Update active states
         this._updateActiveStates();
     }
 
-    _updateActiveStates() {
+    private _updateActiveStates(): void {
         const currentId = this.sceneManager.current.id;
 
         // Thumbnail bar
         document.querySelectorAll('.scene-thumb').forEach((el) => {
-            el.classList.toggle('active', el.dataset.id === currentId);
+            const element = el as HTMLElement;
+            element.classList.toggle('active', element.dataset.id === currentId);
         });
 
         // Scene list grid
         document.querySelectorAll('.scene-list-item').forEach((el) => {
-            el.classList.toggle('active', el.dataset.id === currentId);
+            const element = el as HTMLElement;
+            element.classList.toggle('active', element.dataset.id === currentId);
         });
 
         // Scroll active thumbnail into view
@@ -137,67 +150,67 @@ export class UIControls {
     }
 
     /* ── Control Buttons ── */
-    _bindControls() {
+    private _bindControls(): void {
         // Fullscreen
-        document.getElementById('btn-fullscreen').addEventListener('click', () => {
+        document.getElementById('btn-fullscreen')?.addEventListener('click', () => {
             if (!document.fullscreenElement) {
                 document.documentElement.requestFullscreen().catch(() => { });
-                document.getElementById('btn-fullscreen').classList.add('active');
+                document.getElementById('btn-fullscreen')?.classList.add('active');
             } else {
                 document.exitFullscreen();
-                document.getElementById('btn-fullscreen').classList.remove('active');
+                document.getElementById('btn-fullscreen')?.classList.remove('active');
             }
         });
 
         document.addEventListener('fullscreenchange', () => {
-            document.getElementById('btn-fullscreen').classList.toggle('active', !!document.fullscreenElement);
+            document.getElementById('btn-fullscreen')?.classList.toggle('active', !!document.fullscreenElement);
         });
 
         // Music
-        document.getElementById('btn-music').addEventListener('click', () => {
+        document.getElementById('btn-music')?.addEventListener('click', () => {
             this._toggleMusic();
         });
 
         // VR Mode
-        document.getElementById('btn-vr').addEventListener('click', () => {
+        document.getElementById('btn-vr')?.addEventListener('click', () => {
             this._toggleVR();
         });
 
         // Gyroscope
-        document.getElementById('btn-gyro').addEventListener('click', () => {
+        document.getElementById('btn-gyro')?.addEventListener('click', () => {
             const enabled = this.viewer.toggleGyroscope();
-            document.getElementById('btn-gyro').classList.toggle('active', enabled);
+            document.getElementById('btn-gyro')?.classList.toggle('active', enabled);
         });
 
         // Scene list button
-        document.getElementById('btn-scene-list').addEventListener('click', () => {
+        document.getElementById('btn-scene-list')?.addEventListener('click', () => {
             this._openModal('scene-list-modal');
         });
 
         // Share
-        document.getElementById('btn-share').addEventListener('click', () => {
+        document.getElementById('btn-share')?.addEventListener('click', () => {
             this._openShareModal();
         });
 
         // Like
-        document.getElementById('btn-like').addEventListener('click', () => {
+        document.getElementById('btn-like')?.addEventListener('click', () => {
             this._toggleLike();
         });
 
         // Copy link
-        document.getElementById('btn-copy-link').addEventListener('click', () => {
+        document.getElementById('btn-copy-link')?.addEventListener('click', () => {
             this._copyLink();
         });
 
         // Modal backdrop close
         document.querySelectorAll('.modal-backdrop').forEach((el) => {
             el.addEventListener('click', () => {
-                el.closest('.modal').classList.add('hidden');
+                el.closest('.modal')?.classList.add('hidden');
             });
         });
 
         // Keyboard: Escape to close modals
-        document.addEventListener('keydown', (e) => {
+        document.addEventListener('keydown', (e: KeyboardEvent) => {
             if (e.key === 'Escape') {
                 document.querySelectorAll('.modal').forEach((m) => m.classList.add('hidden'));
             }
@@ -205,14 +218,16 @@ export class UIControls {
     }
 
     /* ── Music ── */
-    _initAudio() {
+    private _initAudio(): void {
         this.audio = new Audio('/audio/bgm.mp3');
         this.audio.loop = true;
         this.audio.volume = 0.3;
     }
 
-    _toggleMusic() {
+    private _toggleMusic(): void {
         const btn = document.getElementById('btn-music');
+        if (!this.audio || !btn) return;
+
         if (this.isMusicPlaying) {
             this.audio.pause();
             btn.classList.remove('active');
@@ -224,9 +239,11 @@ export class UIControls {
     }
 
     /* ── VR Mode ── */
-    _toggleVR() {
+    private _toggleVR(): void {
         const btn = document.getElementById('btn-vr');
         const container = document.getElementById('panorama-container');
+        if (!container || !btn) return;
+
         const isVR = container.classList.toggle('vr-mode');
         btn.classList.toggle('active', isVR);
 
@@ -255,63 +272,74 @@ export class UIControls {
     }
 
     /* ── Like ── */
-    _toggleLike() {
+    private _toggleLike(): void {
         this.isLiked = !this.isLiked;
         if (this.isLiked) {
             this.likeCount++;
         } else {
             this.likeCount = Math.max(0, this.likeCount - 1);
         }
-        document.getElementById('like-count').textContent = this.likeCount;
-        document.getElementById('btn-like').classList.toggle('liked', this.isLiked);
+
+        const likeCountEl = document.getElementById('like-count');
+        const btnLikeEl = document.getElementById('btn-like');
+
+        if (likeCountEl) likeCountEl.textContent = this.likeCount.toString();
+        if (btnLikeEl) btnLikeEl.classList.toggle('liked', this.isLiked);
     }
 
     /* ── View Counter ── */
-    _initViewCounter() {
+    private _initViewCounter(): void {
         const stored = parseInt(localStorage.getItem('vr-view-count') || '0', 10);
         const count = stored + 1;
         localStorage.setItem('vr-view-count', count.toString());
-        document.getElementById('view-count').textContent = count.toLocaleString();
+
+        const viewCountEl = document.getElementById('view-count');
+        if (viewCountEl) viewCountEl.textContent = count.toLocaleString();
     }
 
     /* ── Share Modal ── */
-    async _openShareModal() {
+    private async _openShareModal(): Promise<void> {
         const modal = document.getElementById('share-modal');
+        if (!modal) return;
         modal.classList.remove('hidden');
 
         // Generate QR code
         const qrContainer = document.getElementById('share-qr');
-        qrContainer.innerHTML = '';
-        try {
-            const canvas = await QRCode.toCanvas(window.location.href, {
-                width: 100,
-                margin: 1,
-                color: {
-                    dark: '#333333',
-                    light: '#ffffff',
-                },
-            });
-            canvas.style.borderRadius = '8px';
-            qrContainer.appendChild(canvas);
-        } catch (e) {
-            console.error('QR generation failed:', e);
+        if (qrContainer) {
+            qrContainer.innerHTML = '';
+            try {
+                const canvas = await QRCode.toCanvas(window.location.href, {
+                    width: 100,
+                    margin: 1,
+                    color: {
+                        dark: '#333333',
+                        light: '#ffffff',
+                    },
+                });
+                canvas.style.borderRadius = '8px';
+                qrContainer.appendChild(canvas);
+            } catch (e) {
+                console.error('QR generation failed:', e);
+            }
         }
 
         // Preview image
         const previewContainer = document.getElementById('share-preview-img');
-        const scene = this.sceneManager.current;
-        previewContainer.innerHTML = '';
-        const img = document.createElement('img');
-        img.src = scene.thumbnail;
-        img.alt = scene.name;
-        img.onerror = () => {
-            previewContainer.innerHTML = `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:#f0f0f0;color:#999;font-size:13px;">${scene.name}</div>`;
-        };
-        previewContainer.appendChild(img);
+        if (previewContainer) {
+            const scene = this.sceneManager.current;
+            previewContainer.innerHTML = '';
+            const img = document.createElement('img');
+            img.src = scene.thumbnail;
+            img.alt = scene.name;
+            img.onerror = () => {
+                previewContainer.innerHTML = `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:#f0f0f0;color:#999;font-size:13px;">${scene.name}</div>`;
+            };
+            previewContainer.appendChild(img);
+        }
     }
 
     /* ── Copy Link ── */
-    _copyLink() {
+    private _copyLink(): void {
         navigator.clipboard.writeText(window.location.href).then(() => {
             this._showToast('Link berhasil disalin!');
             this._closeModal('share-modal');
@@ -329,17 +357,18 @@ export class UIControls {
     }
 
     /* ── Modal Helpers ── */
-    _openModal(id) {
-        document.getElementById(id).classList.remove('hidden');
+    private _openModal(id: string): void {
+        document.getElementById(id)?.classList.remove('hidden');
     }
 
-    _closeModal(id) {
-        document.getElementById(id).classList.add('hidden');
+    private _closeModal(id: string): void {
+        document.getElementById(id)?.classList.add('hidden');
     }
 
     /* ── Toast ── */
-    _showToast(msg) {
+    private _showToast(msg: string): void {
         const toast = document.getElementById('toast');
+        if (!toast) return;
         toast.textContent = msg;
         toast.classList.remove('hidden');
         toast.classList.add('show');

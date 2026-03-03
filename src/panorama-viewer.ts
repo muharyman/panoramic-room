@@ -4,7 +4,40 @@
 import * as THREE from 'three';
 
 export class PanoramaViewer {
-    constructor(container) {
+    private container: HTMLElement;
+    private isUserInteracting: boolean;
+    private lon: number;
+    private lat: number;
+    private phi: number;
+    private theta: number;
+    private fov: number;
+    private fovTarget: number;
+
+    public autoRotate: boolean;
+    private autoRotateSpeed: number;
+    private autoRotateTimeout: number | null;
+    private autoRotateDelay: number;
+
+    private onPointerDownLon: number;
+    private onPointerDownLat: number;
+    private onPointerDownX: number;
+    private onPointerDownY: number;
+
+    private gyroEnabled: boolean;
+    private deviceOrientation: DeviceOrientationEvent | null;
+    private _gyroHandler: ((e: DeviceOrientationEvent) => void) | null;
+
+    private _lastTouchDistance: number;
+
+    private scene!: THREE.Scene;
+    private camera!: THREE.PerspectiveCamera;
+    private renderer!: THREE.WebGLRenderer;
+    private sphere!: THREE.Mesh;
+    private material!: THREE.MeshBasicMaterial;
+    private textureLoader!: THREE.TextureLoader;
+    private textureCache!: Map<string, THREE.Texture>;
+
+    constructor(container: HTMLElement) {
         this.container = container;
         this.isUserInteracting = false;
         this.lon = 0;
@@ -23,13 +56,15 @@ export class PanoramaViewer {
         this.onPointerDownY = 0;
         this.gyroEnabled = false;
         this.deviceOrientation = null;
+        this._gyroHandler = null;
+        this._lastTouchDistance = 0;
 
         this._init();
         this._bindEvents();
         this._animate();
     }
 
-    _init() {
+    private _init(): void {
         // Scene
         this.scene = new THREE.Scene();
 
@@ -65,28 +100,27 @@ export class PanoramaViewer {
         this.textureCache = new Map();
     }
 
-    _bindEvents() {
+    private _bindEvents(): void {
         const el = this.renderer.domElement;
 
         // Mouse
-        el.addEventListener('pointerdown', (e) => this._onPointerDown(e));
-        el.addEventListener('pointermove', (e) => this._onPointerMove(e));
+        el.addEventListener('pointerdown', (e: PointerEvent) => this._onPointerDown(e));
+        el.addEventListener('pointermove', (e: PointerEvent) => this._onPointerMove(e));
         el.addEventListener('pointerup', () => this._onPointerUp());
 
         // Scroll / pinch zoom
-        el.addEventListener('wheel', (e) => this._onWheel(e), { passive: false });
+        el.addEventListener('wheel', (e: WheelEvent) => this._onWheel(e), { passive: false });
 
         // Touch for pinch zoom
-        this._lastTouchDistance = 0;
-        el.addEventListener('touchstart', (e) => this._onTouchStart(e), { passive: false });
-        el.addEventListener('touchmove', (e) => this._onTouchMove(e), { passive: false });
+        el.addEventListener('touchstart', (e: TouchEvent) => this._onTouchStart(e), { passive: false });
+        el.addEventListener('touchmove', (e: TouchEvent) => this._onTouchMove(e), { passive: false });
         el.addEventListener('touchend', () => this._onTouchEnd());
 
         // Resize
         window.addEventListener('resize', () => this._onResize());
     }
 
-    _onPointerDown(e) {
+    private _onPointerDown(e: PointerEvent): void {
         this.isUserInteracting = true;
         this.onPointerDownX = e.clientX;
         this.onPointerDownY = e.clientY;
@@ -95,26 +129,26 @@ export class PanoramaViewer {
         this._stopAutoRotate();
     }
 
-    _onPointerMove(e) {
+    private _onPointerMove(e: PointerEvent): void {
         if (!this.isUserInteracting) return;
         const sensitivity = this.fov / 500;
         this.lon = (this.onPointerDownX - e.clientX) * sensitivity + this.onPointerDownLon;
         this.lat = (e.clientY - this.onPointerDownY) * sensitivity + this.onPointerDownLat;
     }
 
-    _onPointerUp() {
+    private _onPointerUp(): void {
         this.isUserInteracting = false;
         this._scheduleAutoRotate();
     }
 
-    _onWheel(e) {
+    private _onWheel(e: WheelEvent): void {
         e.preventDefault();
         this.fovTarget = THREE.MathUtils.clamp(this.fovTarget + e.deltaY * 0.05, 30, 100);
         this._stopAutoRotate();
         this._scheduleAutoRotate();
     }
 
-    _onTouchStart(e) {
+    private _onTouchStart(e: TouchEvent): void {
         if (e.touches.length === 2) {
             const dx = e.touches[0].clientX - e.touches[1].clientX;
             const dy = e.touches[0].clientY - e.touches[1].clientY;
@@ -122,7 +156,7 @@ export class PanoramaViewer {
         }
     }
 
-    _onTouchMove(e) {
+    private _onTouchMove(e: TouchEvent): void {
         if (e.touches.length === 2) {
             e.preventDefault();
             const dx = e.touches[0].clientX - e.touches[1].clientX;
@@ -134,32 +168,32 @@ export class PanoramaViewer {
         }
     }
 
-    _onTouchEnd() {
+    private _onTouchEnd(): void {
         this._lastTouchDistance = 0;
     }
 
-    _onResize() {
+    private _onResize(): void {
         this.camera.aspect = window.innerWidth / window.innerHeight;
         this.camera.updateProjectionMatrix();
         this.renderer.setSize(window.innerWidth, window.innerHeight);
     }
 
-    _stopAutoRotate() {
-        if (this.autoRotateTimeout) {
+    private _stopAutoRotate(): void {
+        if (this.autoRotateTimeout !== null) {
             clearTimeout(this.autoRotateTimeout);
             this.autoRotateTimeout = null;
         }
         this.autoRotate = false;
     }
 
-    _scheduleAutoRotate() {
-        if (this.autoRotateTimeout) clearTimeout(this.autoRotateTimeout);
-        this.autoRotateTimeout = setTimeout(() => {
+    private _scheduleAutoRotate(): void {
+        if (this.autoRotateTimeout !== null) clearTimeout(this.autoRotateTimeout);
+        this.autoRotateTimeout = window.setTimeout(() => {
             this.autoRotate = true;
         }, this.autoRotateDelay);
     }
 
-    _animate() {
+    private _animate(): void {
         requestAnimationFrame(() => this._animate());
 
         // Auto-rotate
@@ -169,8 +203,8 @@ export class PanoramaViewer {
 
         // Gyroscope
         if (this.gyroEnabled && this.deviceOrientation) {
-            const { alpha, beta, gamma } = this.deviceOrientation;
-            if (alpha !== null) {
+            const { alpha, beta } = this.deviceOrientation;
+            if (alpha !== null && beta !== null) {
                 this.lon = alpha;
                 this.lat = beta - 90;
             }
@@ -199,11 +233,11 @@ export class PanoramaViewer {
     /**
      * Load a panorama image and apply it to the sphere
      */
-    loadPanorama(url) {
-        return new Promise((resolve, reject) => {
+    public loadPanorama(url: string): Promise<void> {
+        return new Promise((resolve) => {
             // Check cache
             if (this.textureCache.has(url)) {
-                this.material.map = this.textureCache.get(url);
+                this.material.map = this.textureCache.get(url) as THREE.Texture;
                 this.material.color.set(0xffffff);
                 this.material.needsUpdate = true;
                 resolve();
@@ -212,7 +246,7 @@ export class PanoramaViewer {
 
             this.textureLoader.load(
                 url,
-                (texture) => {
+                (texture: THREE.Texture) => {
                     texture.colorSpace = THREE.SRGBColorSpace;
                     texture.minFilter = THREE.LinearFilter;
                     texture.magFilter = THREE.LinearFilter;
@@ -236,11 +270,12 @@ export class PanoramaViewer {
     /**
      * Create a procedural panorama when no image is available
      */
-    _applyProceduralPanorama(id) {
+    private _applyProceduralPanorama(id: string): void {
         const canvas = document.createElement('canvas');
         canvas.width = 2048;
         canvas.height = 1024;
         const ctx = canvas.getContext('2d');
+        if (!ctx) return;
 
         // Create gradient based on scene id hash
         let hue = 0;
@@ -285,7 +320,7 @@ export class PanoramaViewer {
         ctx.font = 'bold 48px Inter, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        const label = id.replace(/-/g, ' ').toUpperCase();
+        const label = id.replace(/-/g, ' ').toUpperCase().replace('/PANORAMAS/', '').replace('.JPG', '');
         ctx.fillText(label, canvas.width / 2, canvas.height / 2 - 30);
 
         ctx.fillStyle = `hsla(${hue}, 40%, 60%, 0.4)`;
@@ -314,12 +349,12 @@ export class PanoramaViewer {
     /**
      * Preload a panorama into cache
      */
-    preload(url) {
+    public preload(url: string): Promise<void> {
         if (this.textureCache.has(url)) return Promise.resolve();
         return new Promise((resolve) => {
             this.textureLoader.load(
                 url,
-                (texture) => {
+                (texture: THREE.Texture) => {
                     texture.colorSpace = THREE.SRGBColorSpace;
                     this.textureCache.set(url, texture);
                     resolve();
@@ -333,12 +368,12 @@ export class PanoramaViewer {
     /**
      * Enable/disable gyroscope
      */
-    toggleGyroscope() {
+    public toggleGyroscope(): boolean {
         if (!this.gyroEnabled) {
-            if (typeof DeviceOrientationEvent !== 'undefined' &&
-                typeof DeviceOrientationEvent.requestPermission === 'function') {
-                DeviceOrientationEvent.requestPermission()
-                    .then((state) => {
+            if (typeof (DeviceOrientationEvent as any) !== 'undefined' &&
+                typeof (DeviceOrientationEvent as any).requestPermission === 'function') {
+                (DeviceOrientationEvent as any).requestPermission()
+                    .then((state: string) => {
                         if (state === 'granted') {
                             this._enableGyro();
                         }
@@ -349,24 +384,22 @@ export class PanoramaViewer {
             }
         } else {
             this.gyroEnabled = false;
-            window.removeEventListener('deviceorientation', this._gyroHandler);
+            if (this._gyroHandler) {
+                window.removeEventListener('deviceorientation', this._gyroHandler);
+            }
         }
         return this.gyroEnabled;
     }
 
-    _enableGyro() {
+    private _enableGyro(): void {
         this.gyroEnabled = true;
-        this._gyroHandler = (e) => {
-            this.deviceOrientation = {
-                alpha: e.alpha,
-                beta: e.beta,
-                gamma: e.gamma,
-            };
+        this._gyroHandler = (e: DeviceOrientationEvent) => {
+            this.deviceOrientation = e;
         };
         window.addEventListener('deviceorientation', this._gyroHandler);
     }
 
-    dispose() {
+    public dispose(): void {
         this.renderer.dispose();
         this.textureCache.forEach((t) => t.dispose());
         this.textureCache.clear();
